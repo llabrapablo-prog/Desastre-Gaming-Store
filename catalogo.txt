@@ -1,0 +1,2 @@
+# Nombre|carpeta|archivo|licencia|enlace
+uCity (ciudad)|gbc|ucity.gbc|GPL-3.0|https://github.com/AntonioND/ucity/releases/download/v1.3/ucity.gbc
