@@ -134,7 +134,7 @@ def load():
                 and re.fullmatch(r"[a-z0-9]+", p[1])
                 and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._ -]*", p[2])
                 and re.match(r"MIT|GPL|CC0|CC-BY|Freeware-autorizado|Permiso-autor", p[3])
-                and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", p[4])):
+                and re.match(r"https://", p[4])):
             games.append(p)
     return games, "A: descargar  B: salir" if games else "Catalogo vacio. B: salir"
 
