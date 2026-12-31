@@ -7,6 +7,24 @@ for c in /opt/system/Tools/PortMaster /opt/tools/PortMaster \
   [ -f "$c/control.txt" ] && controlfolder="$c" && break
 done
 exec > "$DIR/desastre_log.txt" 2>&1
+
+# Actualizacion automatica del lanzador desde GitHub.
+# Si no hay internet, continua con la version instalada.
+SCRIPT_PATH="$DIR/DesastreGamingStore.sh"
+UPDATE_URL="https://raw.githubusercontent.com/llabrapablo-prog/Desastre-Gaming-Store/main/DesastreGamingStore.sh"
+UPDATE_TMP="$DIR/.DesastreGamingStore.sh.update"
+if command -v curl >/dev/null 2>&1 && curl -fsSL --connect-timeout 5 --max-time 20 "$UPDATE_URL" -o "$UPDATE_TMP"; then
+  if [ -s "$UPDATE_TMP" ] && ! cmp -s "$UPDATE_TMP" "$SCRIPT_PATH"; then
+    chmod +x "$UPDATE_TMP"
+    mv "$UPDATE_TMP" "$SCRIPT_PATH"
+    echo "Lanzador actualizado desde GitHub. Reiniciando..."
+    exec "$SCRIPT_PATH"
+  fi
+  rm -f "$UPDATE_TMP"
+else
+  rm -f "$UPDATE_TMP"
+  echo "No se pudo comprobar actualizacion; se usa la version instalada."
+fi
 [ -z "$controlfolder" ] && echo "Falta PortMaster" && exit 1
 source "$controlfolder/control.txt"
 get_controls
