@@ -44,16 +44,62 @@ def text(t, x, y, color=(255, 255, 255)):
     sdl2.SDL_DestroyTexture(tx)
     sdl2.SDL_FreeSurface(s)
 
+def box(x, y, w, h, color, filled=False):
+    rect = sdl2.SDL_Rect(x, y, w, h)
+    sdl2.SDL_SetRenderDrawColor(ren, *color, 255)
+    if filled:
+        sdl2.SDL_RenderFillRect(ren, rect)
+    else:
+        sdl2.SDL_RenderDrawRect(ren, rect)
+
 def draw(message, games=(), sel=0):
-    sdl2.SDL_SetRenderDrawColor(ren, 15, 15, 30, 255)
+    # Estetica retro neon inspirada en la pagina de Un Desastre Gaming
+    navy = (10, 14, 35)
+    cyan = (0, 220, 210)
+    violet = (145, 75, 230)
+    yellow = (255, 220, 40)
+    pink = (255, 70, 155)
+    white = (235, 240, 255)
+    sdl2.SDL_SetRenderDrawColor(ren, *navy, 255)
     sdl2.SDL_RenderClear(ren)
-    text("DESASTRE GAMING STORE", 30, 20, (255, 90, 60))
-    first = max(0, sel - 8)
-    for row, i in enumerate(range(first, min(len(games), first + 9))):
-        g = games[i]
-        text(("> " if i == sel else "   ") + g[0] + " [" + g[1] + "]", 30, 80 + row * 34,
-             (255, 220, 0) if i == sel else (255, 255, 255))
-    text(message, 30, 420, (150, 200, 255))
+
+    # Marco exterior y encabezado
+    box(8, 8, 624, 464, cyan)
+    box(13, 13, 614, 454, violet)
+    box(22, 20, 596, 58, (20, 24, 55), True)
+    box(22, 20, 596, 58, cyan)
+    text("DESASTRE GAMING STORE", 38, 31, yellow)
+    text("RETRO GAME CENTER  //  R36S", 40, 60, pink)
+
+    # Panel principal
+    box(22, 88, 596, 300, (18, 22, 49), True)
+    box(22, 88, 596, 300, violet)
+    text("CATALOGO DE JUEGOS", 38, 99, cyan)
+    box(38, 130, 564, 2, pink, True)
+
+    if not games:
+        text("NO HAY JUEGOS PARA MOSTRAR", 48, 170, white)
+        text("Revisa la conexion o el catalogo.", 48, 210, (170, 180, 210))
+    else:
+        first = max(0, min(sel - 5, len(games) - 9))
+        for row, i in enumerate(range(first, min(len(games), first + 7))):
+            g = games[i]
+            y = 145 + row * 32
+            if i == sel:
+                box(34, y - 4, 572, 29, (38, 38, 85), True)
+                box(34, y - 4, 572, 29, yellow)
+                text(">", 46, y, pink)
+                text(g[0], 70, y, yellow)
+                text("[" + g[1].upper() + "]", 490, y, cyan)
+            else:
+                text(g[0], 70, y, white)
+                text("[" + g[1].upper() + "]", 490, y, (125, 150, 190))
+
+    # Barra inferior de controles y estado
+    box(22, 400, 596, 54, (20, 24, 55), True)
+    box(22, 400, 596, 54, cyan)
+    text(message, 36, 410, yellow)
+    text("ARRIBA/ABAJO: MOVER     A: ELEGIR     B: SALIR", 36, 433, white)
     sdl2.SDL_RenderPresent(ren)
 
 def button():
