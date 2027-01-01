@@ -29,7 +29,7 @@ export PYSDL2_DLL_PATH=/usr/lib
 export PMDIR="$controlfolder"
 
 python3 - "$(dirname "$DIR")" <<'PY'
-import os, re, sys, glob, subprocess, textwrap
+import os, re, sys, glob, subprocess, textwrap, zipfile, shutil
 pm, roms = os.environ["PMDIR"], sys.argv[1]
 sys.path[:0] = [pm + "/exlibs", pm + "/pylibs"]
 import sdl2, sdl2.sdlttf as ttf
@@ -134,22 +134,44 @@ def load():
         if (len(p) >= 5 and not p[0].startswith("#")
                 and re.fullmatch(r"[a-z0-9]+", p[1])
                 and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._ -]*", p[2])
-                and re.match(r"MIT|GPL|CC0|CC-BY|Freeware-autorizado|Permiso-autor", p[3])
+                and re.match(r"MIT|GPL|CC0|CC-BY|Zlib|Freeware-autorizado|Permiso-autor", p[3])
                 and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", p[4])):
             games.append(p)
-    # Portadas opcionales (columna 7), solo desde GitHub
-    try:
-        import sdl2.sdlimage as img
-        for i, g in enumerate(games):
-            if len(g) > 6 and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", g[6]):
-                f = "/tmp/portada%d" % i
-                if run(CURL + [g[6], "-o", f], "Cargando portadas...", [], 0):
-                    t = img.IMG_LoadTexture(ren, f.encode())
-                    if t:
-                        covers[g[2]] = t
-    except Exception as e:
-        print("Sin portadas:", e)
+    # Portadas opcionales (columna 7) en BMP: SDL las abre sin librerias extra
+    for i, g in enumerate(games):
+        if len(g) > 6 and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", g[6]):
+            f = "/tmp/portada%d.bmp" % i
+            if run(CURL + [g[6], "-o", f], "Cargando portadas...", [], 0):
+                surf = sdl2.SDL_LoadBMP(f.encode())
+                if surf:
+                    covers[g[2]] = sdl2.SDL_CreateTextureFromSurface(ren, surf)
+                    sdl2.SDL_FreeSurface(surf)
+                else:
+                    print("Portada no valida (debe ser BMP):", g[6])
     return games, "A: ver ficha  B: salir" if games else "Catalogo vacio. B: salir"
+
+def unzip(path, dest):
+    tops = []
+    try:
+        with zipfile.ZipFile(path) as z:
+            names = z.namelist()
+            # Nada de rutas que salgan de la carpeta ni de pisar archivos existentes
+            if any(n.startswith("/") or ".." in n.split("/") for n in names):
+                return "ZIP no seguro"
+            new = sorted({n.split("/")[0] for n in names})
+            if any(os.path.exists(os.path.join(dest, t)) for t in new):
+                return "Ya existe un archivo con ese nombre"
+            if sum(i.file_size for i in z.infolist()) >= shutil.disk_usage(dest).free:
+                return "No hay espacio suficiente"
+            tops = new
+            z.extractall(dest)
+        return None
+    except (OSError, zipfile.BadZipFile, RuntimeError) as e:
+        print("Error al descomprimir:", e)
+        for t in tops:
+            f = os.path.join(dest, t)
+            shutil.rmtree(f, ignore_errors=True) if os.path.isdir(f) else os.path.exists(f) and os.remove(f)
+        return "Fallo la descompresion"
 
 games, message = load()
 sel, detail = 0, False
@@ -174,6 +196,9 @@ while True:
         name, system, file, lic, url = games[sel][:5]
         dest = os.path.join(roms, system)
         final, part = os.path.join(dest, file), os.path.join(dest, ".descarga.part")
+        is_zip = file.lower().endswith(".zip")
+        if is_zip:
+            final = os.path.join(dest, ".instalado_" + file)
         if not os.path.isdir(dest):
             message = "No existe la carpeta " + system
         elif os.path.exists(final):
@@ -182,8 +207,16 @@ while True:
             message = "Descargando..."
             draw(message, games, sel, detail)
             if run(CURL + [url, "-o", part], message, [], 0):
-                os.replace(part, final)
-                message = "Listo. Reinicia EmulationStation"
+                error = None
+                if is_zip:
+                    draw("Descomprimiendo...", games, sel, detail)
+                    error = unzip(part, dest)
+                    os.remove(part)
+                    if not error:
+                        open(final, "w").close()
+                else:
+                    os.replace(part, final)
+                message = error or "Listo. Reinicia EmulationStation"
             else:
                 message = "Fallo la descarga.  B: volver"
 sdl2.SDL_Quit()
