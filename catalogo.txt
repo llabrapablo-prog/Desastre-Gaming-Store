@@ -2,3 +2,4 @@
 uCity (ciudad)|gbc|ucity.gbc|GPL-3.0|https://github.com/AntonioND/ucity/releases/download/v1.3/ucity.gbc|Construi y administra tu propia ciudad. Juego libre de AntonioND.|https://github.com/llabrapablo-prog/Desastre-Gaming-Store/raw/main/portada_ucity.bmp
 Libbet y el piso magico|gb|libbet.gb|Zlib|https://github.com/pinobatch/libbet/releases/download/v0.08/libbet.gb|Rompecabezas sobre un piso magico. Juego libre de Damian Yerrick.|https://github.com/llabrapablo-prog/Desastre-Gaming-Store/raw/main/portada_libbet.bmp
 Port de prueba|ports|PruebaDGS.zip|Permiso-autor|https://github.com/llabrapablo-prog/Desastre-Gaming-Store/raw/main/PruebaDGS.zip|Prueba de descarga y descompresion.|https://github.com/llabrapablo-prog/Desastre-Gaming-Store/raw/main/portada_prueba.bmp
+YoshisNewIsland|ports|YoshisNewIsland.7z|Permiso-autor|https://github.com/llabrapablo-prog/Desastre-Gaming-Store/releases/download/juegos/Yoshi.s.New.Island.7z
