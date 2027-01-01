@@ -1,30 +1,26 @@
 #!/bin/bash
 # Desastre Gaming Store (version grafica). Copiar en ports. Requiere PortMaster y WiFi.
 DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Actualizacion automatica: baja la ultima version publicada en GitHub
+UPDATE_URL="https://raw.githubusercontent.com/llabrapablo-prog/Desastre-Gaming-Store/main/DesastreGamingStore.sh"
+if [ -z "$DGS_UPDATED" ]; then
+  new="$DIR/.dgs_new"
+  get() { curl -fsSL --connect-timeout 8 --max-time 20 "$@" "$UPDATE_URL" -o "$new"; }
+  # Solo reemplaza si el archivo llego completo y sin errores de sintaxis
+  if { get || get --doh-url https://1.1.1.1/dns-query; } &&
+     [ "$(tail -n 1 "$new")" = "# FIN" ] && bash -n "$new" && ! cmp -s "$new" "$0"; then
+    mv "$new" "$0" && DGS_UPDATED=1 exec bash "$0"
+  fi
+  rm -f "$new"
+fi
+
 XDG_DATA_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
 for c in /opt/system/Tools/PortMaster /opt/tools/PortMaster \
          "$XDG_DATA_HOME/PortMaster" "$DIR/PortMaster"; do
   [ -f "$c/control.txt" ] && controlfolder="$c" && break
 done
 exec > "$DIR/desastre_log.txt" 2>&1
-
-# Actualizacion automatica del lanzador desde GitHub.
-# Si no hay internet, continua con la version instalada.
-SCRIPT_PATH="$DIR/DesastreGamingStore.sh"
-UPDATE_URL="https://raw.githubusercontent.com/llabrapablo-prog/Desastre-Gaming-Store/main/DesastreGamingStore.sh"
-UPDATE_TMP="$DIR/.DesastreGamingStore.sh.update"
-if command -v curl >/dev/null 2>&1 && curl -fsSL --connect-timeout 5 --max-time 20 "$UPDATE_URL" -o "$UPDATE_TMP"; then
-  if [ -s "$UPDATE_TMP" ] && ! cmp -s "$UPDATE_TMP" "$SCRIPT_PATH"; then
-    chmod +x "$UPDATE_TMP"
-    mv "$UPDATE_TMP" "$SCRIPT_PATH"
-    echo "Lanzador actualizado desde GitHub. Reiniciando..."
-    exec "$SCRIPT_PATH"
-  fi
-  rm -f "$UPDATE_TMP"
-else
-  rm -f "$UPDATE_TMP"
-  echo "No se pudo comprobar actualizacion; se usa la version instalada."
-fi
 [ -z "$controlfolder" ] && echo "Falta PortMaster" && exit 1
 source "$controlfolder/control.txt"
 get_controls
@@ -33,7 +29,7 @@ export PYSDL2_DLL_PATH=/usr/lib
 export PMDIR="$controlfolder"
 
 python3 - "$(dirname "$DIR")" <<'PY'
-import os, re, sys, glob, subprocess
+import os, re, sys, glob, subprocess, textwrap
 pm, roms = os.environ["PMDIR"], sys.argv[1]
 sys.path[:0] = [pm + "/exlibs", pm + "/pylibs"]
 import sdl2, sdl2.sdlttf as ttf
@@ -54,70 +50,57 @@ font = ttf.TTF_OpenFont(fonts[0].encode(), 24)
 pads = [sdl2.SDL_GameControllerOpen(i) for i in range(sdl2.SDL_NumJoysticks())
         if sdl2.SDL_IsGameController(i)]
 
-def text(t, x, y, color=(255, 255, 255)):
-    s = ttf.TTF_RenderUTF8_Blended(font, t[:48].encode(), sdl2.SDL_Color(*color))
+LIME, TXT, MUTED = (166, 255, 0), (242, 245, 238), (167, 176, 160)
+BG, CARD, BORDER = (17, 19, 21), (27, 32, 35), (52, 59, 52)
+covers = {}
+
+def text(t, x, y, color=TXT):
+    if not t:
+        return
+    s = ttf.TTF_RenderUTF8_Blended(font, t[:52].encode(), sdl2.SDL_Color(*color))
     tx = sdl2.SDL_CreateTextureFromSurface(ren, s)
-    r = sdl2.SDL_Rect(x, y, s.contents.w, s.contents.h)
+    r = sdl2.SDL_Rect(x, y, min(s.contents.w, 636 - x), s.contents.h)
     sdl2.SDL_RenderCopy(ren, tx, None, r)
     sdl2.SDL_DestroyTexture(tx)
     sdl2.SDL_FreeSurface(s)
 
-def box(x, y, w, h, color, filled=False):
-    rect = sdl2.SDL_Rect(x, y, w, h)
+def box(x, y, w, h, color):
     sdl2.SDL_SetRenderDrawColor(ren, *color, 255)
-    if filled:
-        sdl2.SDL_RenderFillRect(ren, rect)
+    sdl2.SDL_RenderFillRect(ren, sdl2.SDL_Rect(x, y, w, h))
+
+def cover(g, x, y, w, h):
+    if g[2] in covers:
+        sdl2.SDL_RenderCopy(ren, covers[g[2]], None, sdl2.SDL_Rect(x, y, w, h))
     else:
-        sdl2.SDL_RenderDrawRect(ren, rect)
+        box(x, y, w, h, BORDER)
+        text(g[1].upper(), x + 12, y + h // 2 - 14, LIME)
 
-def draw(message, games=(), sel=0):
-    # Estetica retro neon inspirada en la pagina de Un Desastre Gaming
-    navy = (10, 14, 35)
-    cyan = (0, 220, 210)
-    violet = (145, 75, 230)
-    yellow = (255, 220, 40)
-    pink = (255, 70, 155)
-    white = (235, 240, 255)
-    sdl2.SDL_SetRenderDrawColor(ren, *navy, 255)
-    sdl2.SDL_RenderClear(ren)
-
-    # Marco exterior y encabezado
-    box(8, 8, 624, 464, cyan)
-    box(13, 13, 614, 454, violet)
-    box(22, 20, 596, 58, (20, 24, 55), True)
-    box(22, 20, 596, 58, cyan)
-    text("DESASTRE GAMING STORE", 38, 31, yellow)
-    text("RETRO GAME CENTER  //  R36S", 40, 60, pink)
-
-    # Panel principal
-    box(22, 88, 596, 300, (18, 22, 49), True)
-    box(22, 88, 596, 300, violet)
-    text("CATALOGO DE JUEGOS", 38, 99, cyan)
-    box(38, 130, 564, 2, pink, True)
-
-    if not games:
-        text("NO HAY JUEGOS PARA MOSTRAR", 48, 170, white)
-        text("Revisa la conexion o el catalogo.", 48, 210, (170, 180, 210))
+def draw(message, games=(), sel=0, detail=False):
+    box(0, 0, 640, 480, BG)
+    text("1DSAS3 GAMING", 24, 14, LIME)
+    text("Juegos, ports y mucho caos.", 24, 46, MUTED)
+    box(24, 80, 592, 2, BORDER)
+    if detail and games:
+        g = games[sel]
+        cover(g, 24, 100, 240, 150)
+        text(g[0][:24], 284, 100)
+        text("Consola: " + g[1].upper(), 284, 140, MUTED)
+        text("Licencia: " + g[3], 284, 174, MUTED)
+        text("SOBRE EL JUEGO", 24, 272, LIME)
+        about = g[5] if len(g) > 5 else ""
+        for n, line in enumerate(textwrap.wrap(about, 46)[:3]):
+            text(line, 24, 306 + n * 30)
     else:
-        first = max(0, min(sel - 5, len(games) - 9))
-        for row, i in enumerate(range(first, min(len(games), first + 7))):
-            g = games[i]
-            y = 145 + row * 32
-            if i == sel:
-                box(34, y - 4, 572, 29, (38, 38, 85), True)
-                box(34, y - 4, 572, 29, yellow)
-                text(">", 46, y, pink)
-                text(g[0], 70, y, yellow)
-                text("[" + g[1].upper() + "]", 490, y, cyan)
-            else:
-                text(g[0], 70, y, white)
-                text("[" + g[1].upper() + "]", 490, y, (125, 150, 190))
-
-    # Barra inferior de controles y estado
-    box(22, 400, 596, 54, (20, 24, 55), True)
-    box(22, 400, 596, 54, cyan)
-    text(message, 36, 410, yellow)
-    text("ARRIBA/ABAJO: MOVER     A: ELEGIR     B: SALIR", 36, 433, white)
+        first = sel // 6 * 6
+        for n, g in enumerate(games[first:first + 6]):
+            x, y = 24 + n % 3 * 200, 94 + n // 3 * 160
+            if first + n == sel:
+                box(x - 4, y - 4, 200, 156, LIME)
+            box(x, y, 192, 148, CARD)
+            cover(g, x + 6, y + 6, 180, 104)
+            text(g[0][:15], x + 8, y + 114)
+    box(0, 434, 640, 46, CARD)
+    text(message, 24, 442, LIME)
     sdl2.SDL_RenderPresent(ren)
 
 def button():
@@ -148,40 +131,61 @@ def load():
     games = []
     for line in open("/tmp/catalogo.txt", encoding="utf-8-sig"):
         p = line.strip().split("|")
-        if (len(p) == 5 and not p[0].startswith("#")
+        if (len(p) >= 5 and not p[0].startswith("#")
                 and re.fullmatch(r"[a-z0-9]+", p[1])
                 and re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9._ -]*", p[2])
                 and re.match(r"MIT|GPL|CC0|CC-BY|Freeware-autorizado|Permiso-autor", p[3])
-                and re.match(r"https://", p[4])):
+                and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", p[4])):
             games.append(p)
-    return games, "A: descargar  B: salir" if games else "Catalogo vacio. B: salir"
+    # Portadas opcionales (columna 7), solo desde GitHub
+    try:
+        import sdl2.sdlimage as img
+        for i, g in enumerate(games):
+            if len(g) > 6 and re.match(r"https://(github\.com|raw\.githubusercontent\.com)/", g[6]):
+                f = "/tmp/portada%d" % i
+                if run(CURL + [g[6], "-o", f], "Cargando portadas...", [], 0):
+                    t = img.IMG_LoadTexture(ren, f.encode())
+                    if t:
+                        covers[g[2]] = t
+    except Exception as e:
+        print("Sin portadas:", e)
+    return games, "A: ver ficha  B: salir" if games else "Catalogo vacio. B: salir"
 
 games, message = load()
-sel = 0
+sel, detail = 0, False
+MOVE = {sdl2.SDL_CONTROLLER_BUTTON_DPAD_LEFT: -1, sdl2.SDL_CONTROLLER_BUTTON_DPAD_RIGHT: 1,
+        sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP: -3, sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN: 3}
 while True:
-    draw(message, games, sel)
+    draw(message, games, sel, detail)
     b = button()
     if b == sdl2.SDL_CONTROLLER_BUTTON_B:
-        break
-    if b == sdl2.SDL_CONTROLLER_BUTTON_DPAD_UP and games:
-        sel = (sel - 1) % len(games)
-    if b == sdl2.SDL_CONTROLLER_BUTTON_DPAD_DOWN and games:
-        sel = (sel + 1) % len(games)
-    if b == sdl2.SDL_CONTROLLER_BUTTON_A:
+        if not detail:
+            break
+        detail, message = False, "A: ver ficha  B: salir"
+    elif b in MOVE and games and not detail:
+        sel = (sel + MOVE[b]) % len(games)
+    elif b == sdl2.SDL_CONTROLLER_BUTTON_A:
         if not games:
             games, message = load()
             continue
-        name, system, file, lic, url = games[sel]
+        if not detail:
+            detail, message = True, "A: descargar  B: volver"
+            continue
+        name, system, file, lic, url = games[sel][:5]
         dest = os.path.join(roms, system)
         final, part = os.path.join(dest, file), os.path.join(dest, ".descarga.part")
         if not os.path.isdir(dest):
             message = "No existe la carpeta " + system
         elif os.path.exists(final):
-            message = "Ya tenes este juego"
-        elif run(CURL + [url, "-o", part], "Descargando...", games, sel):
-            os.replace(part, final)
-            message = "Listo. Reinicia EmulationStation"
+            message = "Ya tenes este juego.  B: volver"
         else:
-            message = "Fallo la descarga. Revisa el WiFi"
+            message = "Descargando..."
+            draw(message, games, sel, detail)
+            if run(CURL + [url, "-o", part], message, [], 0):
+                os.replace(part, final)
+                message = "Listo. Reinicia EmulationStation"
+            else:
+                message = "Fallo la descarga.  B: volver"
 sdl2.SDL_Quit()
 PY
+# FIN
