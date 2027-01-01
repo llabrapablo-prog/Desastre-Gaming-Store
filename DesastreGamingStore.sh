@@ -29,7 +29,7 @@ export PYSDL2_DLL_PATH=/usr/lib
 export PMDIR="$controlfolder"
 
 python3 - "$(dirname "$DIR")" <<'PY'
-import os, re, sys, glob, subprocess, textwrap, zipfile, shutil
+import os, re, sys, glob, subprocess, textwrap, zipfile, shutil, tarfile
 pm, roms = os.environ["PMDIR"], sys.argv[1]
 sys.path[:0] = [pm + "/exlibs", pm + "/pylibs"]
 import sdl2, sdl2.sdlttf as ttf
@@ -39,12 +39,24 @@ CURL = ["curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--conn
 
 sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO | sdl2.SDL_INIT_GAMECONTROLLER)
 ttf.TTF_Init()
+sdl2.SDL_SetHint(b"SDL_RENDER_SCALE_QUALITY", b"1")  # suaviza las imagenes
 win = sdl2.SDL_CreateWindow(b"Desastre", 0, 0, 640, 480, sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP)
 ren = sdl2.SDL_CreateRenderer(win, -1, 0)
 sdl2.SDL_RenderSetLogicalSize(ren, 640, 480)
-fonts = sorted(glob.glob(pm + "/**/*.ttf", recursive=True) +
-               glob.glob("/usr/share/fonts/**/*.ttf", recursive=True),
-               key=lambda f: "NotoSans-Regular" not in f)
+# Letra lisa: NotoSans de PortMaster o DejaVu del sistema (evita las tipo pixel)
+try:
+    with tarfile.open(pm + "/pylibs/resources/NotoSans.tar.xz") as t:
+        for m in t.getmembers():
+            if m.isfile() and m.name.endswith("NotoSans-Regular.ttf"):
+                open("/tmp/dgs_font.ttf", "wb").write(t.extractfile(m).read())
+except (OSError, tarfile.TarError) as e:
+    print("Sin NotoSans comprimida:", e)
+fonts = (glob.glob("/tmp/dgs_font.ttf") +
+         sorted(glob.glob(pm + "/**/*.ttf", recursive=True) +
+                glob.glob("/usr/share/fonts/**/*.ttf", recursive=True) +
+                glob.glob("/usr/bin/emulationstation/resources/**/*.ttf", recursive=True),
+                key=lambda f: ("Peaberry" in f or "pixel" in f.lower(),
+                               not any(n in f for n in ("NotoSans-Regular", "DejaVuSans.", "opensans")))))
 print("Fuente:", fonts[:1])
 font = ttf.TTF_OpenFont(fonts[0].encode(), 24)
 pads = [sdl2.SDL_GameControllerOpen(i) for i in range(sdl2.SDL_NumJoysticks())
